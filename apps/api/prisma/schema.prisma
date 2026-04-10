@@ -4,10 +4,159 @@
 // Get a free hosted Postgres database in seconds: `npx create-db`
 
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+enum Role {
+  CUSTOMER
+  ORGANIZER
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+  CANCELED
+}
+
+enum TransactionStatus {
+  WAITING_FOR_PAYMENT
+  WAITING_FOR_ADMIN_CONFIRMATION
+  DONE
+  REJECTED
+  EXPIRED
+  CANCELED
+}
+
+model User {
+  id             String   @id @default(uuid())
+  name           String
+  email          String   @unique
+  password       String
+  role           Role     @default(CUSTOMER)
+  referralCode   String   @unique
+  referredById   String?
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  referredBy     User?    @relation("UserReferral", fields: [referredById], references: [id])
+  referrals      User[]   @relation("UserReferral")
+
+  events         Event[]
+  transactions   Transaction[]
+  reviews        Review[]
+  points         Point[]
+  coupons        Coupon[]
+}
+
+model Event {
+  id           String      @id @default(uuid())
+  title        String
+  description  String
+  location     String
+  price        Int
+  seats        Int
+  availableSeats Int
+  startDate    DateTime
+  endDate      DateTime
+  status       EventStatus @default(DRAFT)
+
+  organizerId  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  organizer    User @relation(fields: [organizerId], references: [id])
+  vouchers     Voucher[]
+  transactions Transaction[]
+  reviews      Review[]
+}
+
+model Voucher {
+  id          String   @id @default(uuid())
+  code        String
+  discount    Int
+  isPercentage Boolean
+  usageLimit  Int
+  usedCount   Int      @default(0)
+  startDate   DateTime
+  endDate     DateTime
+
+  eventId     String
+  createdAt   DateTime @default(now())
+
+  // Relations
+  event        Event         @relation(fields: [eventId], references: [id])
+  transactions Transaction[]
+}
+
+model Coupon {
+  id        String   @id @default(uuid())
+  discount  Int
+  isUsed    Boolean  @default(false)
+
+  userId    String
+  createdAt DateTime @default(now())
+
+  // Relations
+  user         User          @relation(fields: [userId], references: [id])
+  transactions Transaction[]
+}
+
+model Point {
+  id        String   @id @default(uuid())
+  amount    Int
+  expiredAt DateTime
+
+  userId    String
+  createdAt DateTime @default(now())
+
+  // Relations
+  user      User @relation(fields: [userId], references: [id])
+}
+
+model Transaction {
+  id              String            @id @default(uuid())
+  totalPrice      Int
+  finalPrice      Int
+  status          TransactionStatus @default(WAITING_FOR_PAYMENT)
+  paymentProof    String?
+
+  userId          String
+  eventId         String
+
+  voucherId       String?
+  couponId        String?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  user            User @relation(fields: [userId], references: [id])
+  event           Event @relation(fields: [eventId], references: [id])
+  voucher         Voucher? @relation(fields: [voucherId], references: [id])
+  coupon          Coupon?  @relation(fields: [couponId], references: [id])
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  rating    Int
+  comment   String
+
+  userId    String
+  eventId   String
+
+  createdAt DateTime @default(now())
+
+  // Relations
+  user      User @relation(fields: [userId], references: [id])
+  event     Event @relation(fields: [eventId], references: [id])
+
+  @@unique([userId, eventId]) // 1 user 1 review
 }
